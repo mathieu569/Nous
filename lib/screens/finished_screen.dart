@@ -166,13 +166,15 @@ class _FinishedScreenState extends State<FinishedScreen> {
   Future<void> _open(BuildContext context, MediaItem m) async {
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => ListenableBuilder(
         listenable: store,
         builder: (ctx, _) {
           final cur = store.media.firstWhere((x) => x.id == m.id, orElse: () => m);
           return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+                16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,6 +207,13 @@ class _FinishedScreenState extends State<FinishedScreen> {
                       }
                     },
                   ),
+                  const SizedBox(height: 8),
+                  _CommentField(
+                    key: ValueKey('comment-${m.id}'),
+                    initial: store.myComment(m.id) ?? '',
+                    onSave: (t) => store.setComment(cur, t),
+                    onError: (e) => _err(ctx, e),
+                  ),
                 ],
                 const SizedBox(height: 16),
                 Text(_partnerName),
@@ -215,6 +224,18 @@ class _FinishedScreenState extends State<FinishedScreen> {
                   Text('Fini le ${_day(store.partnerFinish(cur)!)}'),
                   const SizedBox(height: 4),
                   Stars(value: store.partnerRating(m.id), size: 24),
+                  if (store.partnerComment(m.id) != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.sticky_note_2_outlined, size: 18),
+                          const SizedBox(width: 6),
+                          Expanded(child: Text(store.partnerComment(m.id)!)),
+                        ],
+                      ),
+                    ),
                 ],
                 const SizedBox(height: 8),
                 TextButton.icon(
@@ -280,8 +301,21 @@ class _FinishedScreenState extends State<FinishedScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(m.title,
-                                  style: Theme.of(context).textTheme.titleMedium),
+                              Row(children: [
+                                Expanded(
+                                  child: Text(m.title,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium),
+                                ),
+                                if (store.myComment(m.id) != null ||
+                                    store.partnerComment(m.id) != null)
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 8),
+                                    child: Icon(Icons.sticky_note_2_outlined,
+                                        size: 20),
+                                  ),
+                              ]),
                               Text([
                                 m.kind.label,
                                 if (_byNote && _avg(m) != null)
@@ -305,6 +339,72 @@ class _FinishedScreenState extends State<FinishedScreen> {
           ),
         ]);
       },
+    );
+  }
+}
+
+/// Champ du commentaire court : enregistré quand on quitte le champ ou la fiche.
+class _CommentField extends StatefulWidget {
+  const _CommentField({
+    super.key,
+    required this.initial,
+    required this.onSave,
+    required this.onError,
+  });
+  final String initial;
+  final Future<void> Function(String) onSave;
+  final void Function(Object) onError;
+
+  @override
+  State<_CommentField> createState() => _CommentFieldState();
+}
+
+class _CommentFieldState extends State<_CommentField> {
+  late final TextEditingController _c =
+      TextEditingController(text: widget.initial);
+  final FocusNode _focus = FocusNode();
+  late String _saved = widget.initial;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _save();
+    });
+  }
+
+  Future<void> _save({bool quiet = false}) async {
+    final t = _c.text.trim();
+    if (t == _saved) return;
+    _saved = t;
+    try {
+      await widget.onSave(t);
+    } catch (e) {
+      if (!quiet) widget.onError(e);
+    }
+  }
+
+  @override
+  void dispose() {
+    _save(quiet: true);
+    _focus.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _c,
+      focusNode: _focus,
+      maxLength: 80,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _save(),
+      decoration: const InputDecoration(
+        labelText: 'Mon commentaire (facultatif)',
+        border: OutlineInputBorder(),
+        prefixIcon: Icon(Icons.sticky_note_2_outlined),
+      ),
     );
   }
 }

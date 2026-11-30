@@ -1,7 +1,7 @@
 name: nous
 description: Application de couple.
 publish_to: 'none'
-version: 0.17.0+22
+version: 0.18.0+23
 
 environment:
   sdk: ^3.3.0

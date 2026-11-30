@@ -129,6 +129,7 @@ class AppStore extends ChangeNotifier {
   List<MediaItem> media = [];
   Map<String, Set<String>> wishes = {}; // media id -> ids des personnes qui en ont envie
   Map<String, Map<String, double>> ratings = {}; // media id -> (user id -> note, demi-points possibles)
+  Map<String, Map<String, String>> comments = {}; // media id -> (user id -> commentaire)
   Map<String, Map<String, DateTime>> finishDates = {}; // media id -> (user id -> date de fin)
 
   final Map<String, Uint8List> _images = {};
@@ -520,6 +521,10 @@ class AppStore extends ChangeNotifier {
   bool iWish(String mediaId) => wishes[mediaId]?.contains(userId) ?? false;
   bool partnerWishes(String mediaId) =>
       partner != null && (wishes[mediaId]?.contains(partner!.userId) ?? false);
+  String? myComment(String mediaId) => comments[mediaId]?[userId];
+  String? partnerComment(String mediaId) =>
+      partner == null ? null : comments[mediaId]?[partner!.userId];
+
   double? myRating(String mediaId) => ratings[mediaId]?[userId];
   double? partnerRating(String mediaId) =>
       partner == null ? null : ratings[mediaId]?[partner!.userId];
@@ -562,8 +567,11 @@ class AppStore extends ChangeNotifier {
     }
     ratings = {};
     finishDates = {};
+    comments = {};
     for (final x in r) {
       final mid = x['media_id'] as String, uid = x['user_id'] as String;
+      final c = x['comment'] as String?;
+      if (c != null && c.isNotEmpty) (comments[mid] ??= {})[uid] = c;
       if (x['rating'] != null) (ratings[mid] ??= {})[uid] = (x['rating'] as num).toDouble();
       if (x['finished_at'] != null) {
         (finishDates[mid] ??= {})[uid] =
@@ -722,6 +730,19 @@ class AppStore extends ChangeNotifier {
       'media_id': m.id,
       'user_id': userId,
       'finished_at': d.toUtc().toIso8601String(),
+    }, onConflict: 'media_id,user_id');
+    await _reloadMedia();
+  }
+
+  /// Mon commentaire court (80 caractères). Vide = on le supprime.
+  Future<void> setComment(MediaItem m, String text) async {
+    if (myFinish(m) == null) throw 'Choisis d\'abord ta date de fin.';
+    final t = text.trim();
+    if (t.isEmpty && myComment(m.id) == null) return;
+    await _db.from('media_ratings').upsert({
+      'media_id': m.id,
+      'user_id': userId,
+      'comment': t.isEmpty ? null : t,
     }, onConflict: 'media_id,user_id');
     await _reloadMedia();
   }
