@@ -65,9 +65,12 @@ class Story {
 }
 
 class EventCategory {
-  EventCategory({required this.id, required this.name});
+  EventCategory(
+      {required this.id, required this.name, this.color = 0, this.icon = 'folder'});
   final String id;
   final String name;
+  final int color; // indice dans kCategoryColors
+  final String icon; // clé dans kCategoryIcons
 }
 
 class CoupleEvent {
@@ -124,8 +127,8 @@ class AppStore extends ChangeNotifier {
   List<CoupleEvent> events = [];
   List<EventCategory> categories = [];
 
-  String? categoryName(String? id) =>
-      categories.where((c) => c.id == id).map((c) => c.name).firstOrNull;
+  EventCategory? categoryOf(String? id) =>
+      id == null ? null : categories.where((c) => c.id == id).firstOrNull;
   List<MediaItem> media = [];
   Map<String, Set<String>> wishes = {}; // media id -> ids des personnes qui en ont envie
   Map<String, Map<String, double>> ratings = {}; // media id -> (user id -> note, demi-points possibles)
@@ -358,8 +361,12 @@ class AppStore extends ChangeNotifier {
   Future<List<EventCategory>> _fetchCategories() async {
     final rows = await _db.from('event_categories').select().order('name');
     return rows
-        .map<EventCategory>(
-            (r) => EventCategory(id: r['id'] as String, name: r['name'] as String))
+        .map<EventCategory>((r) => EventCategory(
+              id: r['id'] as String,
+              name: r['name'] as String,
+              color: (r['color'] as int?) ?? 0,
+              icon: (r['icon'] as String?) ?? 'folder',
+            ))
         .toList();
   }
 
@@ -367,11 +374,16 @@ class AppStore extends ChangeNotifier {
       e.code == '23505' ? 'Cette catégorie existe déjà.' : errorText(e);
 
   /// Crée une catégorie et renvoie son id.
-  Future<String> addCategory(String name) async {
+  Future<String> addCategory(String name, {int color = 0, String icon = 'folder'}) async {
     try {
       final r = await _db
           .from('event_categories')
-          .insert({'couple_id': coupleId, 'name': name.trim()})
+          .insert({
+            'couple_id': coupleId,
+            'name': name.trim(),
+            'color': color,
+            'icon': icon,
+          })
           .select()
           .single();
       categories = await _fetchCategories();
@@ -382,11 +394,14 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  Future<void> renameCategory(EventCategory c, String name) async {
+  Future<void> updateCategory(EventCategory c,
+      {required String name, required int color, required String icon}) async {
     try {
-      await _db
-          .from('event_categories')
-          .update({'name': name.trim()}).eq('id', c.id);
+      await _db.from('event_categories').update({
+        'name': name.trim(),
+        'color': color,
+        'icon': icon,
+      }).eq('id', c.id);
     } on PostgrestException catch (e) {
       throw _catError(e);
     }

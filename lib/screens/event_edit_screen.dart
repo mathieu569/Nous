@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../store.dart';
 import '../utils.dart';
+import '../category_style.dart';
 import 'category_dialog.dart';
 
 /// Création et modification d'un événement.
@@ -81,10 +82,12 @@ class _EventEditScreenState extends State<EventEditScreen> {
   }
 
   Future<void> _newCategory() async {
-    final name = await askCategoryName(context, title: 'Nouvelle catégorie');
-    if (name == null) return;
+    final d = await askCategory(context,
+        defaultColor: widget.store.categories.length % kCategoryColors.length);
+    if (d == null || d.delete) return;
     try {
-      final id = await widget.store.addCategory(name);
+      final id = await widget.store
+          .addCategory(d.name, color: d.color, icon: d.icon);
       if (mounted) setState(() => _categoryId = id);
     } catch (e) {
       _snack(e);
@@ -275,7 +278,14 @@ class _EventEditScreenState extends State<EventEditScreen> {
               const DropdownMenuItem<String>(
                   value: '', child: Text('Aucune')),
               for (final c in widget.store.categories)
-                DropdownMenuItem<String>(value: c.id, child: Text(c.name)),
+                DropdownMenuItem<String>(
+                  value: c.id,
+                  child: Row(children: [
+                    Icon(categoryIcon(c.icon), size: 20, color: categoryColor(c.color)),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
               const DropdownMenuItem<String>(
                   value: '__new', child: Text('+ Nouvelle catégorie')),
             ],

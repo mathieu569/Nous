@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../category_style.dart';
 import '../store.dart';
 import '../utils.dart';
+import 'categories_screen.dart';
 import 'category_dialog.dart';
 import 'event_edit_screen.dart';
 
@@ -34,95 +36,99 @@ class _EventsScreenState extends State<EventsScreen> {
   }
 
   Future<void> _addCategory() async {
-    final name = await askCategoryName(context, title: 'Nouvelle catégorie');
-    if (name == null) return;
+    final d = await askCategory(context,
+        defaultColor: store.categories.length % kCategoryColors.length);
+    if (d == null || d.delete) return;
     try {
-      final id = await store.addCategory(name);
+      final id = await store.addCategory(d.name, color: d.color, icon: d.icon);
       setState(() => _filter = id);
     } catch (e) {
       _snack(e);
     }
   }
 
-  Future<void> _manage(EventCategory c) async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text(c.name, style: Theme.of(ctx).textTheme.titleMedium)),
-            ListTile(
-              leading: const Icon(Icons.edit),
-              title: const Text('Renommer'),
-              onTap: () => Navigator.pop(ctx, 'rename'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Supprimer (les événements restent)'),
-              onTap: () => Navigator.pop(ctx, 'delete'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (action == 'rename') {
-      if (!mounted) return;
-      final name =
-          await askCategoryName(context, title: 'Renommer', initial: c.name);
-      if (name == null) return;
-      try {
-        await store.renameCategory(c, name);
-      } catch (e) {
-        _snack(e);
-      }
-    } else if (action == 'delete') {
-      try {
-        await store.removeCategory(c);
-        if (_filter == c.id) setState(() => _filter = null);
-      } catch (e) {
-        _snack(e);
-      }
-    }
-  }
+  int _count(String? filter) => store.events.where((e) {
+        if (filter == null) return true;
+        if (filter == '') return e.categoryId == null;
+        return e.categoryId == filter;
+      }).length;
 
-  Widget _filters() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+  /// Un seul bouton : la catégorie affichée, avec un menu pour changer.
+  Widget _filterMenu() {
+    final cur = _filter == null || _filter == '' ? null : store.categoryOf(_filter);
+    final label = _filter == null
+        ? 'Tous'
+        : (_filter == '' ? 'Sans catégorie' : (cur?.name ?? 'Tous'));
+    final scheme = Theme.of(context).colorScheme;
+    PopupMenuItem<String> item(String value, Widget icon, String text, int? n,
+            {bool selected = false}) =>
+        PopupMenuItem<String>(
+          value: value,
+          child: Row(children: [
+            icon,
+            const SizedBox(width: 12),
+            Expanded(child: Text(text, overflow: TextOverflow.ellipsis)),
+            if (n != null)
+              Text('$n', style: Theme.of(context).textTheme.bodySmall),
+            if (selected)
+              const Padding(
+                  padding: EdgeInsets.only(left: 8), child: Icon(Icons.check, size: 18)),
+          ]),
+        );
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Row(
-        children: [
-          ChoiceChip(
-            label: const Text('Tous'),
-            selected: _filter == null,
-            onSelected: (_) => setState(() => _filter = null),
-          ),
-          for (final c in store.categories) ...[
-            const SizedBox(width: 8),
-            GestureDetector(
-              onLongPress: () => _manage(c),
-              child: ChoiceChip(
-                label: Text(c.name),
-                selected: _filter == c.id,
-                onSelected: (_) => setState(() => _filter = c.id),
-              ),
-            ),
-          ],
-          if (store.categories.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            ChoiceChip(
-              label: const Text('Sans catégorie'),
-              selected: _filter == '',
-              onSelected: (_) => setState(() => _filter = ''),
-            ),
-          ],
-          const SizedBox(width: 8),
-          ActionChip(
-            avatar: const Icon(Icons.add, size: 18),
-            label: const Text('Catégorie'),
-            onPressed: _addCategory,
-          ),
+      child: PopupMenuButton<String>(
+        position: PopupMenuPosition.under,
+        constraints: const BoxConstraints(minWidth: 260),
+        onSelected: (v) {
+          if (v == '__new') {
+            _addCategory();
+          } else if (v == '__manage') {
+            Navigator.push(context,
+                MaterialPageRoute(builder: (_) => CategoriesScreen(store: store)));
+          } else if (v == '__all') {
+            setState(() => _filter = null);
+          } else if (v == '__none') {
+            setState(() => _filter = '');
+          } else {
+            setState(() => _filter = v);
+          }
+        },
+        itemBuilder: (_) => [
+          item('__all', const Icon(Icons.folder_open_outlined, size: 20), 'Tous',
+              _count(null),
+              selected: _filter == null),
+          for (final c in store.categories)
+            item(c.id, Icon(categoryIcon(c.icon), size: 20, color: categoryColor(c.color)),
+                c.name, _count(c.id),
+                selected: _filter == c.id),
+          if (store.categories.isNotEmpty)
+            item('__none', const Icon(Icons.label_off_outlined, size: 20),
+                'Sans catégorie', _count(''),
+                selected: _filter == ''),
+          const PopupMenuDivider(),
+          item('__new', Icon(Icons.add, size: 20, color: scheme.primary),
+              'Nouvelle catégorie', null),
+          item('__manage', const Icon(Icons.settings_outlined, size: 20),
+              'Gérer les catégories', null),
         ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(children: [
+            Icon(
+              cur != null ? categoryIcon(cur.icon) : Icons.folder_open_outlined,
+              size: 20,
+              color: cur != null ? categoryColor(cur.color) : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Catégorie : $label', overflow: TextOverflow.ellipsis)),
+            const Icon(Icons.arrow_drop_down),
+          ]),
+        ),
       ),
     );
   }
@@ -163,7 +169,7 @@ class _EventsScreenState extends State<EventsScreen> {
 
   Widget _card(BuildContext context, CoupleEvent e, DateTime shown, DateTime now,
       bool isPast) {
-    final cat = store.categoryName(e.categoryId);
+    final cat = store.categoryOf(e.categoryId);
     final photo = store.image(e.photoPath);
     final hasNote = e.note != null && e.note!.isNotEmpty;
     final rep = repeatLabel(e.repeat);
@@ -187,28 +193,61 @@ class _EventsScreenState extends State<EventsScreen> {
         ),
       );
     }
+    final stripe = cat == null ? Colors.transparent : categoryColor(cat.color);
     return Card(
       key: ValueKey('${e.id}-${shown.millisecondsSinceEpoch}-$isPast'),
-      child: ListTile(
-        leading: leading,
-        isThreeLine: hasNote,
-        title: Text(e.title),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('${DateFormat.yMMMMd('fr_FR').format(shown)} à '
-                '${DateFormat.Hm('fr_FR').format(shown)}'
-                '${rep.isEmpty ? '' : ' · $rep'}'
-                '${cat == null ? '' : ' · $cat'}'),
-            if (hasNote)
-              Text(e.note!, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Container(width: 4, color: stripe),
+            Expanded(
+              child: ListTile(
+                leading: leading,
+                isThreeLine: hasNote || cat != null,
+                title: Text(e.title),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${DateFormat.yMMMMd('fr_FR').format(shown)} à '
+                        '${DateFormat.Hm('fr_FR').format(shown)}'
+                        '${rep.isEmpty ? '' : ' · $rep'}'),
+                    if (cat != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Container(
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: categoryColor(cat.color).withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(categoryIcon(cat.icon),
+                                size: 13, color: categoryColor(cat.color)),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(cat.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    if (hasNote)
+                      Text(e.note!, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+                trailing: Text(
+                  isPast ? _ago(shown, now) : _countdown(shown, now),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                onTap: () => _open(context, e),
+              ),
+            ),
           ],
         ),
-        trailing: Text(
-          isPast ? _ago(shown, now) : _countdown(shown, now),
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        onTap: () => _open(context, e),
       ),
     );
   }
@@ -246,14 +285,14 @@ class _EventsScreenState extends State<EventsScreen> {
 
           if (store.events.isEmpty) {
             return Column(children: [
-              _filters(),
+              _filterMenu(),
               const Expanded(
                   child: Center(child: Text('Aucun événement. Ajoutez-en un.'))),
             ]);
           }
           return Column(
             children: [
-              _filters(),
+              _filterMenu(),
               Expanded(
                 child: (upcoming.isEmpty && past.isEmpty)
                     ? const Center(child: Text('Aucun événement ici.'))
