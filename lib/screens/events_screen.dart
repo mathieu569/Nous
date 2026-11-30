@@ -209,47 +209,68 @@ class _EventsScreenState extends State<EventsScreen> {
           children: [
             Container(width: 4, color: stripe),
             Expanded(
-              child: ListTile(
-                leading: leading,
-                isThreeLine: hasNote || cat != null,
-                title: Text(e.title),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('${DateFormat.yMMMMd('fr_FR').format(shown)} à '
-                        '${DateFormat.Hm('fr_FR').format(shown)}'
-                        '${rep.isEmpty ? '' : ' · $rep'}'),
-                    if (cat != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Container(
-                          padding:
-                              const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: categoryColor(cat.color).withOpacity(0.14),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(categoryIcon(cat.icon),
-                                size: 13, color: categoryColor(cat.color)),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(cat.name,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelSmall),
+              child: InkWell(
+                onTap: () => _open(context, e),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (leading != null) ...[leading, const SizedBox(width: 12)],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(e.title,
+                                style: Theme.of(context).textTheme.titleMedium),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${DateFormat.yMMMMd('fr_FR').format(shown)} à '
+                              '${DateFormat.Hm('fr_FR').format(shown)}'
+                              '${rep.isEmpty ? '' : ' · $rep'}',
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant),
                             ),
-                          ]),
+                            if (cat != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: categoryColor(cat.color).withOpacity(0.14),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    Icon(categoryIcon(cat.icon),
+                                        size: 13, color: categoryColor(cat.color)),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(cat.name,
+                                          overflow: TextOverflow.ellipsis,
+                                          style:
+                                              Theme.of(context).textTheme.labelSmall),
+                                    ),
+                                  ]),
+                                ),
+                              ),
+                            if (hasNote)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(e.note!,
+                                    maxLines: 3, overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
                         ),
                       ),
-                    if (hasNote)
-                      Text(e.note!, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        isPast ? _ago(shown, now) : _countdown(shown, now),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
                 ),
-                trailing: Text(
-                  isPast ? _ago(shown, now) : _countdown(shown, now),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                onTap: () => _open(context, e),
               ),
             ),
           ],

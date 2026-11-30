@@ -142,37 +142,99 @@ class Cover extends StatelessWidget {
 String fmtRating(double v) =>
     v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1).replaceAll('.', ',');
 
-/// Cinq étoiles, demi-notes comprises. Toucher la moitié gauche d'une étoile donne
-/// une demi-note, la moitié droite une note pleine.
-class Stars extends StatelessWidget {
+/// Cinq étoiles, demi-notes comprises. On touche une étoile (moitié gauche = demi-note,
+/// moitié droite = note pleine) ou on glisse le doigt dessus. Éditable : la note est écrite à côté.
+/// La note n'est envoyée qu'au relâchement du doigt, pas à chaque demi-étoile traversée.
+class Stars extends StatefulWidget {
   const Stars({super.key, this.value, this.size = 18, this.onChanged});
   final double? value;
   final double size;
   final ValueChanged<double>? onChanged;
 
   @override
+  State<Stars> createState() => _StarsState();
+}
+
+class _StarsState extends State<Stars> {
+  double? _live; // note en cours de choix (ou juste choisie, en attente d'enregistrement)
+
+  @override
+  void didUpdateWidget(Stars old) {
+    super.didUpdateWidget(old);
+    if (widget.value != old.value) _live = null;
+  }
+
+  /// Note correspondant à une position horizontale sur les étoiles (0,5 à 5).
+  double _at(double dx) {
+    final v = (dx.clamp(0.0, widget.size * 5) / widget.size * 2).ceil() / 2;
+    return v < 0.5 ? 0.5 : (v > 5 ? 5.0 : v);
+  }
+
+  void _preview(double dx) {
+    final v = _at(dx);
+    if (v != _live) setState(() => _live = v);
+  }
+
+  void _commit() {
+    final v = _live;
+    if (v == null) return;
+    if (v != widget.value) widget.onChanged!(v);
+    // Si l'enregistrement échoue, on revient à la note réellement enregistrée.
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _live = null);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final color = value != null
-        ? Colors.amber.shade700
-        : Theme.of(context).disabledColor;
-    return Row(
+    final shown = _live ?? widget.value;
+    final size = widget.size;
+    final color =
+        shown != null ? Colors.amber.shade700 : Theme.of(context).disabledColor;
+    final stars = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 1; i <= 5; i++)
-          GestureDetector(
-            onTapDown: onChanged == null
-                ? null
-                : (d) => onChanged!(d.localPosition.dx < size / 2 ? i - 0.5 : i.toDouble()),
-            child: Icon(
-              value != null && value! >= i
-                  ? Icons.star
-                  : (value != null && value! >= i - 0.5
-                      ? Icons.star_half
-                      : Icons.star_border),
-              size: size,
-              color: color,
-            ),
+          Icon(
+            shown != null && shown >= i
+                ? Icons.star
+                : (shown != null && shown >= i - 0.5
+                    ? Icons.star_half
+                    : Icons.star_border),
+            size: size,
+            color: color,
           ),
+      ],
+    );
+    if (widget.onChanged == null) return stars;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => _preview(d.localPosition.dx),
+          onTapUp: (_) => _commit(),
+          onHorizontalDragStart: (d) => _preview(d.localPosition.dx),
+          onHorizontalDragUpdate: (d) => _preview(d.localPosition.dx),
+          onHorizontalDragEnd: (_) => _commit(),
+          onHorizontalDragCancel: _commit,
+          child: SizedBox(
+            width: size * 5,
+            height: size + 16,
+            child: Center(child: stars),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 44,
+          child: Text(
+            shown == null ? '' : fmtRating(shown),
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontWeight: FontWeight.w500),
+          ),
+        ),
       ],
     );
   }

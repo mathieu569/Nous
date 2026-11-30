@@ -1,1 +1,1 @@
-ajout de messages d'erreurs en cas de pb ;)
+maj des notes et des evenements :)
