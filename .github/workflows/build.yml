@@ -5,6 +5,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Un seul build à la fois: évite que deux builds se marchent dessus sur la Release.
+concurrency:
+  group: build-nous
+  cancel-in-progress: false
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -21,6 +26,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.x'
           cache: true
 
       # On ne versionne que lib/ et pubspec.yaml: les dossiers de plateforme sont générés ici.
@@ -98,6 +104,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.x'
           cache: true
 
       - name: Générer les fichiers web
