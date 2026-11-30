@@ -285,11 +285,12 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Demande à Supabase d'envoyer une notification à l'autre. Sans effet si ça échoue.
-  /// [type] : 'drawing' ou 'photo' pour un partage, null pour un changement d'état.
-  Future<void> _notifyPartner([String? type]) async {
+  /// [type] : 'drawing' ou 'photo' pour un partage, 'event' ou 'event_photo' (avec le
+  /// [title] de l'événement), null pour un changement d'état.
+  Future<void> _notifyPartner([String? type, String? title]) async {
     try {
-      await _db.functions
-          .invoke('notify-status', body: type == null ? null : {'type': type});
+      await _db.functions.invoke('notify-status',
+          body: type == null ? null : {'type': type, if (title != null) 'title': title});
     } catch (_) {}
   }
 
@@ -449,6 +450,12 @@ class AppStore extends ChangeNotifier {
     }
     events = await _fetchEvents();
     notifyListeners();
+    // Prévient l'autre : nouvel événement, ou photo ajoutée à un événement existant.
+    if (id == null) {
+      unawaited(_notifyPartner('event', title));
+    } else if (newPhoto != null) {
+      unawaited(_notifyPartner('event_photo', title));
+    }
     if (toDelete != null) {
       try {
         await _db.storage.from('nous').remove([toDelete]);
