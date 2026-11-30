@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -43,7 +44,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (on) {
       try {
         await PushService.register();
-      } catch (_) {}
+      } catch (e) {
+        ErrorLog.add(e, 'notifications');
+      }
     }
     if (mounted) setState(() => _pushOn = on);
   }
@@ -62,7 +65,9 @@ class _HomeScreenState extends State<HomeScreen> {
       child: ListTile(
         leading: const Icon(Icons.notifications_active_outlined),
         title: const Text('Activer les notifications'),
-        subtitle: const Text('Pour être prévenu quand l\'autre change son état.'),
+        subtitle: Text(kIsWeb
+            ? 'Pour être prévenu quand l\'autre agit. Sur iPhone, ouvre l\'appli depuis l\'icône de l\'écran d\'accueil (iOS 16.4 minimum).'
+            : 'Pour être prévenu quand l\'autre agit. Si rien ne se passe, active-les dans Réglages > Applications > Nous.'),
         onTap: _enablePush,
       ),
     );
@@ -537,6 +542,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: store.signOut,
                   icon: const Icon(Icons.logout, size: 18),
                   label: const Text('Se déconnecter'),
+                ),
+              ),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => showDiagnostic(context),
+                  icon: const Icon(Icons.bug_report_outlined, size: 18),
+                  label: const Text('Diagnostic'),
                 ),
               ),
             ],

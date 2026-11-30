@@ -210,3 +210,17 @@ Future<String?> askText(BuildContext context, String title, String initial) {
     ),
   );
 }
+
+/// Les 5 dernières erreurs rencontrées, pour l'écran Diagnostic.
+class ErrorLog {
+  static final List<String> items = [];
+
+  static void add(Object e, [String? where]) {
+    final n = DateTime.now();
+    final t = '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}';
+    var detail = '${e.runtimeType}: $e';
+    if (detail.length > 300) detail = detail.substring(0, 300);
+    items.insert(0, '$t${where == null ? '' : ' ($where)'}\n${errorText(e)}\n$detail');
+    if (items.length > 5) items.removeLast();
+  }
+}

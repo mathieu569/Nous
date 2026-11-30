@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'store.dart';
+import 'update.dart';
 import 'utils.dart';
 
 /// Affiche une erreur en bas de l'écran. Pour une erreur inconnue, un bouton
 /// « Copier le détail » permet de l'envoyer pour diagnostic.
 void showError(BuildContext context, Object e) {
   final text = errorText(e);
+  if (e is! String) ErrorLog.add(e);
   final unknown = e is! String && isUnexpectedError(text);
   final m = ScaffoldMessenger.of(context);
   m.hideCurrentSnackBar();
@@ -104,4 +106,31 @@ class ImageUnavailable extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Écran Diagnostic : version de l'appli et dernières erreurs, à copier pour me les envoyer.
+Future<void> showDiagnostic(BuildContext context) {
+  final messenger = ScaffoldMessenger.of(context);
+  final logs = ErrorLog.items;
+  final text = 'Nous, ${appBuild == 0 ? 'version web' : 'build $appBuild'}\n\n'
+      '${logs.isEmpty ? 'Aucune erreur depuis l\'ouverture.' : logs.join('\n\n')}';
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Diagnostic'),
+      content: SingleChildScrollView(child: SelectableText(text)),
+      actions: [
+        TextButton(
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: text));
+            if (ctx.mounted) Navigator.pop(ctx);
+            messenger.showSnackBar(const SnackBar(content: Text('Copié.')));
+          },
+          child: const Text('Copier'),
+        ),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('Fermer')),
+      ],
+    ),
+  );
 }

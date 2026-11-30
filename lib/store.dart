@@ -121,6 +121,8 @@ class AppStore extends ChangeNotifier {
   String? error;
   String? loadIssue; // problème de chargement à montrer dans le bandeau (null = tout va bien)
   bool refreshing = false;
+  String? notice; // message ponctuel à montrer (lu puis effacé par l'écran principal)
+  bool _noPushShown = false;
   bool get issueIsSession => loadIssue == kSessionMsg;
   String? coupleId;
   String? code;
@@ -172,7 +174,10 @@ class AppStore extends ChangeNotifier {
       notifyListeners();
     }
     String? issue;
-    void note(Object e) => issue ??= errorText(e);
+    void note(Object e) {
+      ErrorLog.add(e, 'chargement');
+      issue ??= errorText(e);
+    }
     try {
       final profRows = await _db.from('profiles').select();
       final profiles =
@@ -259,6 +264,7 @@ class AppStore extends ChangeNotifier {
       _subscribe();
       unawaited(_fetchImages());
     } catch (e) {
+      ErrorLog.add(e, 'chargement');
       error = errorText(e);
       loadIssue = error;
       refreshing = false;
@@ -358,11 +364,25 @@ class AppStore extends ChangeNotifier {
   Future<void> _notifyPartner(
       [String? type, String? title, Map<String, Object>? extra]) async {
     try {
-      await _db.functions.invoke('notify-status',
+      final r = await _db.functions.invoke('notify-status',
           body: type == null
               ? null
               : {'type': type, if (title != null) 'title': title, ...?extra});
-    } catch (_) {}
+      final d = r.data;
+      if (d is Map && d['sent'] == 0 && partner != null && !_noPushShown) {
+        // Une seule fois par ouverture : l'autre n'a pas (encore) activé les notifications.
+        _noPushShown = true;
+        _say('Enregistré. L\'autre n\'a pas activé les notifications, elle ne sera pas prévenue.');
+      }
+    } catch (e) {
+      ErrorLog.add(e, 'notification');
+      _say('Enregistré, mais l\'autre n\'a pas été prévenue.');
+    }
+  }
+
+  void _say(String message) {
+    notice = message;
+    notifyListeners();
   }
 
   Future<void> setMyPhoto(Uint8List bytes) async {
@@ -698,6 +718,7 @@ class AppStore extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (!isMissingTable(e)) {
+        ErrorLog.add(e, 'titres');
         loadIssue = errorText(e);
         notifyListeners();
       }

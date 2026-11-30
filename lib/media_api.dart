@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -14,6 +15,8 @@ Future<List<MediaHit>> searchMedia(MediaKind kind, String query) async {
     return kind == MediaKind.livre ? await _books(q) : await _tmdb(kind, q);
   } on String {
     rethrow;
+  } on TimeoutException {
+    throw 'La recherche met trop de temps. Réessaie.';
   } catch (_) {
     throw 'Recherche impossible. Vérifie la connexion.';
   }
@@ -32,6 +35,7 @@ Future<List<MediaHit>> _tmdb(MediaKind kind, String q) async {
   });
   final r = await http.get(uri).timeout(const Duration(seconds: 15));
   if (r.statusCode == 401) throw 'Clé TMDB invalide.';
+  if (r.statusCode == 429) throw 'Trop de recherches. Réessaie dans un instant.';
   if (r.statusCode != 200) throw 'Recherche impossible (code ${r.statusCode}).';
   final results = (_json(r)['results'] as List).take(15);
   return results.map<MediaHit>((e) {
@@ -49,17 +53,22 @@ Future<List<MediaHit>> _tmdb(MediaKind kind, String q) async {
 
 /// Livres : Google Books (français en priorité) puis Open Library, sans doublons.
 Future<List<MediaHit>> _books(String q) async {
+  var refused = false; // clé Google refusée ou quota atteint
   Future<List<MediaHit>?> safe(Future<List<MediaHit>> f) async {
     try {
       return await f;
-    } catch (_) {
+    } catch (e) {
+      final t = '$e';
+      if (t.contains('403') || t.contains('429')) refused = true;
       return null;
     }
   }
 
   final res = await Future.wait([safe(_google(q)), safe(_openLibrary(q))]);
   if (res[0] == null && res[1] == null) {
-    throw 'Recherche impossible. Vérifie la connexion.';
+    throw refused
+        ? 'Recherche de livres refusée (clé ou quota Google Books).'
+        : 'Recherche impossible. Vérifie la connexion.';
   }
   final seen = <String>{};
   final out = <MediaHit>[];

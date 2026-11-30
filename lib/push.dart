@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'firebase_config.dart';
+import 'utils.dart';
 
 /// Notifications push (Firebase Cloud Messaging).
 /// L'envoi se fait côté Supabase (fonction "notify-status"), ici on gère seulement la réception.
@@ -69,6 +70,8 @@ class PushService {
         'p_token': token,
         'p_platform': kIsWeb ? 'web' : 'android',
       });
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.add(e, 'notifications');
+    }
   }
 }

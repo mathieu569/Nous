@@ -151,8 +151,26 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    widget.store.addListener(_onStore);
     checkUpdate().then((v) {
       if (mounted && v != null) setState(() => _update = v);
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStore);
+    super.dispose();
+  }
+
+  /// Montre un message ponctuel du store (par exemple : notification non envoyée).
+  void _onStore() {
+    final n = widget.store.notice;
+    if (n == null) return;
+    widget.store.notice = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n)));
     });
   }
 
