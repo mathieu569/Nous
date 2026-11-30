@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../push.dart';
+import '../reactions.dart';
 import '../store.dart';
 import '../utils.dart';
 import 'compose_screen.dart';
@@ -165,6 +166,51 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() => _mine = true);
   }
 
+  /// Ma barre de réactions sur un partage de l'autre, ou sa réaction sur le mien.
+  Widget _reactionSection(BuildContext context, Story s, bool isMine) {
+    if (store.partner == null) return const SizedBox.shrink();
+    if (isMine) {
+      final key = store.reactionOf(s.id, store.partner?.userId);
+      if (key == null) return const SizedBox.shrink();
+      final name = store.partner?.name ?? '';
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(kReactions[key] ?? '', style: const TextStyle(fontSize: 22)),
+          const SizedBox(width: 8),
+          Text(name.isEmpty ? 'A réagi' : '$name a réagi'),
+        ],
+      );
+    }
+    final mine = store.reactionOf(s.id, store.me?.userId);
+    final scheme = Theme.of(context).colorScheme;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final e in kReactions.entries)
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _busy ? null : () => _run(() => store.setReaction(s, e.key)),
+            child: Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: mine == e.key ? scheme.primary.withOpacity(0.14) : null,
+                border: Border.all(
+                  color: mine == e.key ? scheme.primary : Theme.of(context).dividerColor,
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(e.value, style: const TextStyle(fontSize: 24)),
+            ),
+          ),
+      ],
+    );
+  }
+
   Future<void> _view(Story s) {
     final img = store.image(s.imagePath);
     final isMine = s.authorId == store.me?.userId;
@@ -172,24 +218,29 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         contentPadding: const EdgeInsets.all(12),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (img != null)
-              Image.memory(img, gaplessPlayback: true)
-            else
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              ),
-            const SizedBox(height: 8),
-            if (s.caption != null && s.caption!.isNotEmpty) ...[
-              Text(s.caption!),
-              const SizedBox(height: 4),
+        content: ListenableBuilder(
+          listenable: store,
+          builder: (context, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (img != null)
+                Image.memory(img, gaplessPlayback: true)
+              else
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              const SizedBox(height: 8),
+              if (s.caption != null && s.caption!.isNotEmpty) ...[
+                Text(s.caption!),
+                const SizedBox(height: 4),
+              ],
+              Text(DateFormat.yMMMMd('fr_FR').add_Hm().format(s.createdAt),
+                  style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 12),
+              _reactionSection(context, s, isMine),
             ],
-            Text(DateFormat.yMMMMd('fr_FR').add_Hm().format(s.createdAt),
-                style: Theme.of(context).textTheme.bodySmall),
-          ],
+          ),
         ),
         actions: [
           if (isMine)
@@ -361,7 +412,42 @@ class _HomeScreenState extends State<HomeScreen> {
         for (final s in list)
           GestureDetector(
             onTap: () => _view(s),
-            child: ClipRRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _thumb(s),
+                _badge(context, s, mine),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Pastille d'emoji : la réaction de l'autre sur mes partages, la mienne sur les siens.
+  Widget _badge(BuildContext context, Story s, bool mine) {
+    final reactor = mine ? store.partner?.userId : store.me?.userId;
+    final key = store.reactionOf(s.id, reactor);
+    if (key == null) return const SizedBox.shrink();
+    return Positioned(
+      right: 4,
+      bottom: 4,
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          shape: BoxShape.circle,
+          border: Border.all(color: Theme.of(context).dividerColor),
+        ),
+        child: Text(kReactions[key] ?? '', style: const TextStyle(fontSize: 15)),
+      ),
+    );
+  }
+
+  Widget _thumb(Story s) {
+    return ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: store.image(s.imagePath) == null
                   ? Container(
@@ -376,9 +462,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     )
                   : Image.memory(store.image(s.imagePath)!,
                       fit: BoxFit.cover, gaplessPlayback: true),
-            ),
-          ),
-      ],
     );
   }
 

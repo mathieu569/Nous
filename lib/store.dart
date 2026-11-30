@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'media.dart';
+import 'reactions.dart';
 import 'utils.dart';
 
 String _ymd(DateTime d) =>
@@ -124,6 +125,10 @@ class AppStore extends ChangeNotifier {
   Profile? me;
   Profile? partner;
   List<Story> stories = [];
+  Map<String, Map<String, String>> reactions = {}; // story id -> (user id -> clé de réaction)
+
+  String? reactionOf(String storyId, String? userId) =>
+      userId == null ? null : reactions[storyId]?[userId];
   List<CoupleEvent> events = [];
   List<EventCategory> categories = [];
 
@@ -177,6 +182,17 @@ class AppStore extends ChangeNotifier {
           .order('created_at', ascending: false)
           .limit(60);
       stories = storyRows.map<Story>((r) => Story.fromRow(r)).toList();
+
+      try {
+        final rr = await _db.from('story_reactions').select('story_id, user_id, reaction');
+        reactions = {};
+        for (final r in rr) {
+          (reactions[r['story_id'] as String] ??= {})[r['user_id'] as String] =
+              r['reaction'] as String;
+        }
+      } catch (_) {
+        reactions = {}; // SQL des réactions pas encore lancé
+      }
 
       try {
         categories = await _fetchCategories();
@@ -233,7 +249,7 @@ class AppStore extends ChangeNotifier {
   void _subscribe() {
     if (_channel != null || coupleId == null) return;
     final ch = _db.channel('nous-$coupleId');
-    for (final t in ['profiles', 'stories', 'events', 'event_categories', 'couples', 'media', 'media_wishes', 'media_ratings']) {
+    for (final t in ['profiles', 'stories', 'events', 'event_categories', 'couples', 'media', 'media_wishes', 'media_ratings', 'story_reactions']) {
       ch.onPostgresChanges(
         event: PostgresChangeEvent.all,
         schema: 'public',
@@ -291,10 +307,13 @@ class AppStore extends ChangeNotifier {
   /// Demande à Supabase d'envoyer une notification à l'autre. Sans effet si ça échoue.
   /// [type] : 'drawing' ou 'photo' pour un partage, 'event' ou 'event_photo' (avec le
   /// [title] de l'événement), null pour un changement d'état.
-  Future<void> _notifyPartner([String? type, String? title]) async {
+  Future<void> _notifyPartner(
+      [String? type, String? title, Map<String, Object>? extra]) async {
     try {
       await _db.functions.invoke('notify-status',
-          body: type == null ? null : {'type': type, if (title != null) 'title': title});
+          body: type == null
+              ? null
+              : {'type': type, if (title != null) 'title': title, ...?extra});
     } catch (_) {}
   }
 
@@ -346,6 +365,33 @@ class AppStore extends ChangeNotifier {
     stories = [Story.fromRow(row), ...stories];
     notifyListeners();
     unawaited(_notifyPartner(photo ? 'photo' : 'drawing'));
+  }
+
+  /// Pose, change ou retire ma réaction sur un partage de l'autre.
+  /// Toucher la réaction déjà posée la retire. Notification seulement à la première pose.
+  Future<void> setReaction(Story s, String? key) async {
+    final before = reactionOf(s.id, userId);
+    if (key == null || key == before) {
+      await _db
+          .from('story_reactions')
+          .delete()
+          .eq('story_id', s.id)
+          .eq('user_id', userId);
+      reactions[s.id]?.remove(userId);
+    } else {
+      await _db.from('story_reactions').upsert({
+        'story_id': s.id,
+        'couple_id': coupleId,
+        'user_id': userId,
+        'reaction': key,
+      }, onConflict: 'story_id,user_id');
+      (reactions[s.id] ??= {})[userId] = key;
+      if (before == null) {
+        unawaited(_notifyPartner('reaction', null,
+            {'emoji': kReactions[key]!, 'kind': s.isPhoto ? 'photo' : 'drawing'}));
+      }
+    }
+    notifyListeners();
   }
 
   Future<void> removeStory(Story s) async {
