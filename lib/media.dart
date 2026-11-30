@@ -15,6 +15,11 @@ extension MediaKindX on MediaKind {
         MediaKind.serie => 'Séries',
         MediaKind.livre => 'Livres',
       };
+  Color get color => switch (this) {
+        MediaKind.film => const Color(0xFF378ADD),
+        MediaKind.serie => const Color(0xFF7F77DD),
+        MediaKind.livre => const Color(0xFFBA7517),
+      };
   IconData get icon => switch (this) {
         MediaKind.film => Icons.movie_outlined,
         MediaKind.serie => Icons.tv,

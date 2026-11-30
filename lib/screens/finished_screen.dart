@@ -13,12 +13,12 @@ class FinishedScreen extends StatefulWidget {
   State<FinishedScreen> createState() => _FinishedScreenState();
 }
 
-enum _Who { tous, moi, elle, deux }
+enum _Who { moi, elle, deux }
 
 class _FinishedScreenState extends State<FinishedScreen> {
   AppStore get store => widget.store;
 
-  _Who _who = _Who.tous;
+  _Who? _who; // null = tout afficher (aucun segment sélectionné)
   MediaKind? _kind; // null = tous les types
   bool _byNote = false; // false = tri par date
   bool _asc = false; // false = décroissant
@@ -35,9 +35,9 @@ class _FinishedScreenState extends State<FinishedScreen> {
     final mine = store.myFinish(m) != null;
     final her = store.partnerFinish(m) != null;
     return switch (_who) {
-      _Who.tous => true,
-      _Who.moi => mine && !her,
-      _Who.elle => her && !mine,
+      null => true,
+      _Who.moi => mine,
+      _Who.elle => her,
       _Who.deux => mine && her,
     };
   }
@@ -60,46 +60,118 @@ class _FinishedScreenState extends State<FinishedScreen> {
     return c != 0 ? c : _date(b).compareTo(_date(a));
   }
 
-  Widget _chip(String label, bool selected, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-            label: Text(label), selected: selected, onSelected: (_) => onTap()),
+  Widget _menuButton(Widget icon, String label) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).dividerColor),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(children: [
+          icon,
+          const SizedBox(width: 8),
+          Expanded(child: Text(label, overflow: TextOverflow.ellipsis)),
+          const Icon(Icons.arrow_drop_down),
+        ]),
       );
 
   Widget _controls() {
+    final sortLabel = _byNote ? 'Note' : 'Date';
+    PopupMenuItem<String> sortItem(String v, String text, bool on) =>
+        PopupMenuItem<String>(
+          value: v,
+          child: Row(children: [
+            Expanded(child: Text(text)),
+            if (on) const Icon(Icons.check, size: 18),
+          ]),
+        );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              _chip('Tous', _who == _Who.tous, () => setState(() => _who = _Who.tous)),
-              _chip('Moi seul', _who == _Who.moi, () => setState(() => _who = _Who.moi)),
-              _chip('$_partnerName seule', _who == _Who.elle,
-                  () => setState(() => _who = _Who.elle)),
-              _chip('Les deux', _who == _Who.deux, () => setState(() => _who = _Who.deux)),
-            ]),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<_Who>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
+              segments: [
+                const ButtonSegment(value: _Who.moi, label: Text('Moi')),
+                ButtonSegment(
+                  value: _Who.elle,
+                  label: Text(_partnerName,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                const ButtonSegment(
+                  value: _Who.deux,
+                  label: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('Ensemble'),
+                    SizedBox(width: 3),
+                    Icon(Icons.favorite, size: 13, color: Color(0xFFE0566F)),
+                  ]),
+                ),
+              ],
+              emptySelectionAllowed: true,
+              selected: _who == null ? <_Who>{} : {_who!},
+              onSelectionChanged: (s) =>
+                  setState(() => _who = s.isEmpty ? null : s.first),
+            ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              _chip('Tous types', _kind == null, () => setState(() => _kind = null)),
-              for (final k in MediaKind.values)
-                _chip(k.plural, _kind == k, () => setState(() => _kind = k)),
-            ]),
-          ),
+          const SizedBox(height: 8),
           Row(children: [
-            const Text('Tri : '),
+            Expanded(
+              child: PopupMenuButton<String>(
+                position: PopupMenuPosition.under,
+                onSelected: (v) => setState(() =>
+                    _kind = v == '__all' ? null : MediaKind.values.byName(v)),
+                itemBuilder: (_) => [
+                  PopupMenuItem<String>(
+                    value: '__all',
+                    child: Row(children: [
+                      const Icon(Icons.category_outlined, size: 20),
+                      const SizedBox(width: 10),
+                      const Expanded(child: Text('Tous les types')),
+                      if (_kind == null) const Icon(Icons.check, size: 18),
+                    ]),
+                  ),
+                  for (final k in MediaKind.values)
+                    PopupMenuItem<String>(
+                      value: k.name,
+                      child: Row(children: [
+                        Icon(k.icon, size: 20, color: k.color),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(k.plural)),
+                        if (_kind == k) const Icon(Icons.check, size: 18),
+                      ]),
+                    ),
+                ],
+                child: _menuButton(
+                  Icon(_kind?.icon ?? Icons.category_outlined,
+                      size: 20, color: _kind?.color),
+                  'Type : ${_kind?.plural ?? 'Tous'}',
+                ),
+              ),
+            ),
             const SizedBox(width: 8),
-            _chip('Date', !_byNote, () => setState(() => _byNote = false)),
-            _chip('Note', _byNote, () => setState(() => _byNote = true)),
-            const Spacer(),
-            IconButton(
-              tooltip: _asc ? 'Croissant' : 'Décroissant',
-              icon: Icon(_asc ? Icons.arrow_upward : Icons.arrow_downward),
-              onPressed: () => setState(() => _asc = !_asc),
+            Expanded(
+              child: PopupMenuButton<String>(
+                position: PopupMenuPosition.under,
+                onSelected: (v) => setState(() {
+                  _byNote = v.startsWith('note');
+                  _asc = v.endsWith('asc');
+                }),
+                itemBuilder: (_) => [
+                  sortItem('date_desc', 'Date, récent d\'abord', !_byNote && !_asc),
+                  sortItem('date_asc', 'Date, ancien d\'abord', !_byNote && _asc),
+                  sortItem('note_desc', 'Note, meilleure d\'abord', _byNote && !_asc),
+                  sortItem('note_asc', 'Note, moins bonne d\'abord', _byNote && _asc),
+                ],
+                child: _menuButton(
+                  Icon(_asc ? Icons.arrow_upward : Icons.arrow_downward, size: 20),
+                  'Tri : $sortLabel',
+                ),
+              ),
             ),
           ]),
         ],
@@ -287,10 +359,16 @@ class _FinishedScreenState extends State<FinishedScreen> {
             for (final m in items)
               Card(
                 key: ValueKey('done-${m.id}'),
+                clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: () => _open(context, m),
-                  child: Padding(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                          left: BorderSide(color: m.kind.color, width: 4)),
+                    ),
+                    child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,11 +394,42 @@ class _FinishedScreenState extends State<FinishedScreen> {
                                         size: 20),
                                   ),
                               ]),
-                              Text([
-                                m.kind.label,
-                                if (_byNote && _avg(m) != null)
-                                  'moyenne ${fmtRating(_avg(m)!)}',
-                              ].join(' · ')),
+                              const SizedBox(height: 2),
+                              Wrap(
+                                spacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: m.kind.color.withOpacity(0.14),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(m.kind.icon,
+                                              size: 13, color: m.kind.color),
+                                          const SizedBox(width: 4),
+                                          Text(m.kind.label,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall),
+                                        ]),
+                                  ),
+                                  if (_avg(m) != null)
+                                    Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Icon(Icons.star,
+                                          size: 14, color: Colors.amber.shade700),
+                                      const SizedBox(width: 2),
+                                      Text(fmtRating(_avg(m)!),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall),
+                                    ]),
+                                ],
+                              ),
                               const SizedBox(height: 6),
                               _personLine('Moi', store.myFinish(m),
                                   store.myRating(m.id)),
@@ -331,6 +440,7 @@ class _FinishedScreenState extends State<FinishedScreen> {
                         ),
                       ],
                     ),
+                  ),
                   ),
                 ),
               ),
