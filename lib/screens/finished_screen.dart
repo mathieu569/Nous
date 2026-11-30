@@ -25,7 +25,7 @@ class _FinishedScreenState extends State<FinishedScreen> {
 
   /// Moyenne des notes données (celle de l'un, de l'autre ou des deux). Null si aucune.
   double? _avg(MediaItem m) {
-    final r = [store.myRating(m.id), store.partnerRating(m.id)].whereType<int>();
+    final r = [store.myRating(m.id), store.partnerRating(m.id)].whereType<double>();
     if (r.isEmpty) return null;
     return r.reduce((a, b) => a + b) / r.length;
   }
@@ -113,7 +113,7 @@ class _FinishedScreenState extends State<FinishedScreen> {
   String _day(DateTime d) => DateFormat.yMMMd('fr_FR').format(d);
 
   /// Ligne d'une personne dans la liste : date de fin et note.
-  Widget _personLine(String who, DateTime? date, int? value) => Padding(
+  Widget _personLine(String who, DateTime? date, double? value) => Padding(
         padding: const EdgeInsets.only(top: 2),
         child: Row(
           children: [
@@ -124,6 +124,11 @@ class _FinishedScreenState extends State<FinishedScreen> {
               Text(_day(date), style: const TextStyle(fontSize: 12)),
               const SizedBox(width: 8),
               Stars(value: value, size: 16),
+              if (value != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(fmtRating(value), style: const TextStyle(fontSize: 12)),
+                ),
               if (value == null)
                 const Padding(
                   padding: EdgeInsets.only(left: 6),
@@ -280,7 +285,7 @@ class _FinishedScreenState extends State<FinishedScreen> {
                               Text([
                                 m.kind.label,
                                 if (_byNote && _avg(m) != null)
-                                  'moyenne ${_avg(m)!.toStringAsFixed(1).replaceAll('.', ',')}',
+                                  'moyenne ${fmtRating(_avg(m)!)}',
                               ].join(' · ')),
                               const SizedBox(height: 6),
                               _personLine('Moi', store.myFinish(m),

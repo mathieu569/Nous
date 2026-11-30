@@ -128,7 +128,7 @@ class AppStore extends ChangeNotifier {
       categories.where((c) => c.id == id).map((c) => c.name).firstOrNull;
   List<MediaItem> media = [];
   Map<String, Set<String>> wishes = {}; // media id -> ids des personnes qui en ont envie
-  Map<String, Map<String, int>> ratings = {}; // media id -> (user id -> note)
+  Map<String, Map<String, double>> ratings = {}; // media id -> (user id -> note, demi-points possibles)
   Map<String, Map<String, DateTime>> finishDates = {}; // media id -> (user id -> date de fin)
 
   final Map<String, Uint8List> _images = {};
@@ -520,8 +520,8 @@ class AppStore extends ChangeNotifier {
   bool iWish(String mediaId) => wishes[mediaId]?.contains(userId) ?? false;
   bool partnerWishes(String mediaId) =>
       partner != null && (wishes[mediaId]?.contains(partner!.userId) ?? false);
-  int? myRating(String mediaId) => ratings[mediaId]?[userId];
-  int? partnerRating(String mediaId) =>
+  double? myRating(String mediaId) => ratings[mediaId]?[userId];
+  double? partnerRating(String mediaId) =>
       partner == null ? null : ratings[mediaId]?[partner!.userId];
 
   /// Date de fin d'une personne : la sienne si elle en a une, sinon celle du titre
@@ -564,7 +564,7 @@ class AppStore extends ChangeNotifier {
     finishDates = {};
     for (final x in r) {
       final mid = x['media_id'] as String, uid = x['user_id'] as String;
-      if (x['rating'] != null) (ratings[mid] ??= {})[uid] = x['rating'] as int;
+      if (x['rating'] != null) (ratings[mid] ??= {})[uid] = (x['rating'] as num).toDouble();
       if (x['finished_at'] != null) {
         (finishDates[mid] ??= {})[uid] =
             DateTime.parse(x['finished_at'] as String).toLocal();
@@ -674,9 +674,12 @@ class AppStore extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Passe en fini. [rating] 1 à 5, ou null / 0 sans note.
+  /// Une note pleine est envoyée comme entier (compatible avec l'ancienne colonne entière).
+  Object _ratingValue(double r) => r == r.roundToDouble() ? r.toInt() : r;
+
+  /// Passe en fini. [rating] 0,5 à 5, ou null / 0 sans note.
   /// Ma date = maintenant. Pour un titre « ensemble », l'autre a la même date par défaut.
-  Future<void> finish(MediaItem m, int? rating) async {
+  Future<void> finish(MediaItem m, double? rating) async {
     final now = DateTime.now().toUtc().toIso8601String();
     await _db.from('media').update({
       'status': 'done',
@@ -688,7 +691,7 @@ class AppStore extends ChangeNotifier {
       'media_id': m.id,
       'user_id': userId,
       'finished_at': now,
-      if (rating != null && rating > 0) 'rating': rating,
+      if (rating != null && rating > 0) 'rating': _ratingValue(rating),
     }, onConflict: 'media_id,user_id');
     await _reloadMedia();
   }
@@ -723,15 +726,15 @@ class AppStore extends ChangeNotifier {
     await _reloadMedia();
   }
 
-  Future<void> setRating(MediaItem m, int rating) async {
+  Future<void> setRating(MediaItem m, double rating) async {
     if (myFinish(m) == null) throw 'Choisis d\'abord ta date de fin.';
     await _upsertRating(m.id, rating);
     await _reloadMedia();
   }
 
-  Future<void> _upsertRating(String mediaId, int rating) => _db
+  Future<void> _upsertRating(String mediaId, double rating) => _db
       .from('media_ratings')
-      .upsert({'media_id': mediaId, 'user_id': userId, 'rating': rating},
+      .upsert({'media_id': mediaId, 'user_id': userId, 'rating': _ratingValue(rating)},
           onConflict: 'media_id,user_id');
 
   @override

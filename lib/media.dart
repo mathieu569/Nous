@@ -133,26 +133,39 @@ class Cover extends StatelessWidget {
   }
 }
 
+/// Note affichée avec la virgule : 4 ou 4,5.
+String fmtRating(double v) =>
+    v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1).replaceAll('.', ',');
+
+/// Cinq étoiles, demi-notes comprises. Toucher la moitié gauche d'une étoile donne
+/// une demi-note, la moitié droite une note pleine.
 class Stars extends StatelessWidget {
   const Stars({super.key, this.value, this.size = 18, this.onChanged});
-  final int? value;
+  final double? value;
   final double size;
-  final ValueChanged<int>? onChanged;
+  final ValueChanged<double>? onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final color = value != null
+        ? Colors.amber.shade700
+        : Theme.of(context).disabledColor;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 1; i <= 5; i++)
           GestureDetector(
-            onTap: onChanged == null ? null : () => onChanged!(i),
+            onTapDown: onChanged == null
+                ? null
+                : (d) => onChanged!(d.localPosition.dx < size / 2 ? i - 0.5 : i.toDouble()),
             child: Icon(
-              value != null && i <= value! ? Icons.star : Icons.star_border,
+              value != null && value! >= i
+                  ? Icons.star
+                  : (value != null && value! >= i - 0.5
+                      ? Icons.star_half
+                      : Icons.star_border),
               size: size,
-              color: value != null
-                  ? Colors.amber.shade700
-                  : Theme.of(context).disabledColor,
+              color: color,
             ),
           ),
       ],
@@ -161,9 +174,9 @@ class Stars extends StatelessWidget {
 }
 
 /// Demande une note (facultative). Retourne null si annulé, sinon la note (0 = sans note).
-Future<int?> askRating(BuildContext context, String title) {
-  var value = 0;
-  return showDialog<int>(
+Future<double?> askRating(BuildContext context, String title) {
+  var value = 0.0;
+  return showDialog<double>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setS) => AlertDialog(
