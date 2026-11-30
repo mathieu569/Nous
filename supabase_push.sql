@@ -3,7 +3,7 @@
 -- À coller dans Supabase > SQL Editor > New query > Run (une seule fois)
 -- =====================================================================
 
-create table public.push_tokens (
+create table if not exists public.push_tokens (
   token text primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
   platform text not null,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../category_style.dart';
+import '../error_ui.dart';
 import '../store.dart';
 import '../utils.dart';
 import 'categories_screen.dart';
@@ -31,8 +32,7 @@ class _EventsScreenState extends State<EventsScreen> {
 
   void _snack(Object e) {
     if (!mounted) return;
-    final text = e is String ? e : errorText(e);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    showError(context, e);
   }
 
   Future<void> _addCategory() async {
@@ -179,6 +179,12 @@ class _EventsScreenState extends State<EventsScreen> {
         borderRadius: BorderRadius.circular(8),
         child: Image.memory(photo,
             width: 52, height: 52, fit: BoxFit.cover, gaplessPlayback: true),
+      );
+    } else if (store.imageFailed(e.photoPath)) {
+      leading = SizedBox(
+        width: 52,
+        height: 52,
+        child: ImageUnavailable(onRetry: () => store.retryImage(e.photoPath!)),
       );
     } else if (e.photoPath != null) {
       leading = const SizedBox(

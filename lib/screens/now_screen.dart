@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../media.dart';
+import '../error_ui.dart';
 import '../store.dart';
 
 enum _Who { me, partner, together }
@@ -31,8 +32,7 @@ class _NowScreenState extends State<NowScreen> {
 
   void _snack(Object e) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(mediaError(e))));
+    showError(context, e);
   }
 
   Future<void> _pick(MediaKind kind) async {

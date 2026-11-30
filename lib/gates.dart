@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'error_ui.dart';
 import 'screens/auth_screen.dart';
 import 'screens/events_screen.dart';
 import 'screens/finished_screen.dart';
@@ -215,6 +216,7 @@ class _HomeShellState extends State<HomeShell> {
                   ),
                 ),
               ),
+            LoadBanner(store: widget.store),
             Expanded(child: pages[_index]),
           ],
         ),

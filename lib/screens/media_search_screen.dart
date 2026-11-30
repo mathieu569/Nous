@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../media.dart';
 import '../media_api.dart';
+import '../error_ui.dart';
 import '../store.dart';
 
 /// Recherche d'un film, d'une série ou d'un livre pour l'ajouter à ses envies.
@@ -56,8 +57,7 @@ class _MediaSearchScreenState extends State<MediaSearchScreen> {
           .showSnackBar(SnackBar(content: Text('« ${h.title} » ajouté aux envies.')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(mediaError(e))));
+      showError(context, e);
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../category_style.dart';
+import '../error_ui.dart';
 import '../store.dart';
 import '../utils.dart';
 import 'category_dialog.dart';
@@ -12,8 +13,7 @@ class CategoriesScreen extends StatelessWidget {
 
   void _snack(BuildContext context, Object e) {
     if (!context.mounted) return;
-    final text = e is String ? e : errorText(e);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    showError(context, e);
   }
 
   Future<void> _add(BuildContext context) async {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+import '../error_ui.dart';
 import '../store.dart';
 import '../utils.dart';
 import '../category_style.dart';
@@ -53,8 +54,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
 
   void _snack(Object e) {
     if (!mounted) return;
-    final text = e is String ? e : errorText(e);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    showError(context, e);
   }
 
   Future<void> _pickDate() async {

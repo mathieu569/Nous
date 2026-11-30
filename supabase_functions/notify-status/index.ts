@@ -1,9 +1,14 @@
-// Edge Function "notify-status" : prévient l'autre quand ton état change.
+// Edge Function "notify-status" : prévient l'autre quand ton état change,
+// quand tu partages un dessin ou une photo (corps {"type": "drawing" | "photo"}),
+// ou quand tu ajoutes un événement ou une photo à un événement
+// (corps {"type": "event" | "event_photo", "title": "..."}),
+// ou quand tu réagis à un partage (corps {"type": "reaction", "emoji": "...", "kind": "photo" | "drawing"}).
 // À coller dans Supabase > Edge Functions > Deploy a new function > Via Editor.
 // Secret requis : FIREBASE_SERVICE_ACCOUNT (le contenu du fichier JSON du compte de service Firebase).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { SignJWT, importPKCS8 } from 'npm:jose@5.2.0';
 
+const EMOJIS = ['❤️', '😂', '😮', '🥹', '🔥'];
 const APP_URL = 'https://mathieu569.github.io/Nous/';
 
 const CORS = {
@@ -72,7 +77,20 @@ Deno.serve(async (req) => {
     if (pErr) return reply({ error: pErr.message }, 500);
     const me = profiles?.find((p) => p.user_id === user.id);
     const partner = profiles?.find((p) => p.user_id !== user.id);
-    if (!me || !partner || !me.status) return reply({ sent: 0 });
+    const body = await req.json().catch(() => ({}));
+    const evTitle = String(body?.title ?? '').trim().slice(0, 60);
+    const content = body?.type === 'drawing'
+      ? 'Nouveau dessin'
+      : body?.type === 'photo'
+      ? 'Nouvelle photo'
+      : body?.type === 'event'
+      ? (evTitle ? `Nouvel événement : ${evTitle}` : 'Nouvel événement')
+      : body?.type === 'reaction' && EMOJIS.includes(String(body?.emoji))
+      ? `A réagi ${body.emoji} à ${body?.kind === 'drawing' ? 'ton dessin' : 'ta photo'}`
+      : body?.type === 'event_photo'
+      ? (evTitle ? `Nouvelle photo sur : ${evTitle}` : 'Nouvelle photo sur un événement')
+      : me?.status;
+    if (!me || !partner || !content) return reply({ sent: 0 });
 
     // 3. Les appareils du/de la partenaire
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -104,7 +122,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             message: {
               token: t.token,
-              notification: { title: me.name, body: me.status },
+              notification: { title: me.name, body: content },
               webpush: { fcm_options: { link: APP_URL } },
               android: { priority: 'HIGH' },
             },

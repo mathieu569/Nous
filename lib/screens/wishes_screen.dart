@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../media.dart';
+import '../error_ui.dart';
 import '../store.dart';
 import 'media_search_screen.dart';
 
@@ -23,8 +24,7 @@ class _WishesScreenState extends State<WishesScreen> {
 
   void _snack(Object e) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(mediaError(e))));
+    showError(context, e);
   }
 
   Future<void> _actions(MediaItem m) async {

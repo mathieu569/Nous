@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../media.dart';
+import '../error_ui.dart';
 import '../store.dart';
 
 /// Tout ce qui est fini, avec les deux notes.
@@ -213,8 +214,7 @@ class _FinishedScreenState extends State<FinishedScreen> {
 
   void _err(BuildContext ctx, Object e) {
     if (ctx.mounted) {
-      ScaffoldMessenger.of(ctx)
-          .showSnackBar(SnackBar(content: Text(mediaError(e))));
+      showError(ctx, e);
     }
   }
 
@@ -319,8 +319,7 @@ class _FinishedScreenState extends State<FinishedScreen> {
                       await store.reopen(m);
                     } catch (e) {
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text(mediaError(e))));
+                        showError(context, e);
                       }
                     }
                   },

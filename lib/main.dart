@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
 import 'gates.dart';
+import 'http_timeout.dart';
 import 'push.dart';
 import 'recovery.dart';
 
@@ -16,6 +17,7 @@ Future<void> main() async {
   await Supabase.initialize(
     url: supabaseUrl,
     anonKey: supabaseKey,
+    httpClient: TimeoutClient(),
     // "implicit" : le lien de l'email marche même ouvert dans un autre navigateur ou appareil.
     authOptions: const FlutterAuthClientOptions(authFlowType: AuthFlowType.implicit),
   );

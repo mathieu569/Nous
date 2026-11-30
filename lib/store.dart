@@ -119,6 +119,9 @@ class AppStore extends ChangeNotifier {
 
   bool loaded = false; // premier chargement terminé (réussi ou non)
   String? error;
+  String? loadIssue; // problème de chargement à montrer dans le bandeau (null = tout va bien)
+  bool refreshing = false;
+  bool get issueIsSession => loadIssue == kSessionMsg;
   String? coupleId;
   String? code;
   DateTime? startDate;
@@ -142,6 +145,18 @@ class AppStore extends ChangeNotifier {
 
   final Map<String, Uint8List> _images = {};
   final Set<String> _loadingImages = {};
+  final Set<String> _failedImages = {};
+
+  /// Cette image n'a pas pu être téléchargée (et n'est pas encore là).
+  bool imageFailed(String? path) =>
+      path != null && _failedImages.contains(path) && !_images.containsKey(path);
+
+  /// Réessaie le téléchargement des images qui ont échoué.
+  Future<void> retryImage(String path) async {
+    _failedImages.remove(path);
+    notifyListeners();
+    await _fetchImages();
+  }
   RealtimeChannel? _channel;
   Timer? _debounce;
 
@@ -152,6 +167,12 @@ class AppStore extends ChangeNotifier {
   // ---------- chargement ----------
 
   Future<void> refresh() async {
+    if (loadIssue != null) {
+      refreshing = true;
+      notifyListeners();
+    }
+    String? issue;
+    void note(Object e) => issue ??= errorText(e);
     try {
       final profRows = await _db.from('profiles').select();
       final profiles =
@@ -162,6 +183,8 @@ class AppStore extends ChangeNotifier {
       if (me == null) {
         coupleId = null;
         error = null;
+        loadIssue = null;
+        refreshing = false;
         loaded = true;
         notifyListeners();
         return;
@@ -190,35 +213,55 @@ class AppStore extends ChangeNotifier {
           (reactions[r['story_id'] as String] ??= {})[r['user_id'] as String] =
               r['reaction'] as String;
         }
-      } catch (_) {
-        reactions = {}; // SQL des réactions pas encore lancé
+      } catch (e) {
+        if (isMissingTable(e)) {
+          reactions = {}; // SQL des réactions pas encore lancé
+        } else {
+          note(e); // réseau ou serveur : on garde ce qu'on avait
+        }
       }
 
       try {
         categories = await _fetchCategories();
-      } catch (_) {
-        categories = []; // SQL des catégories pas encore lancé
+      } catch (e) {
+        if (isMissingTable(e)) {
+          categories = []; // SQL des catégories pas encore lancé
+        } else {
+          note(e);
+        }
       }
 
       try {
         events = await _fetchEvents();
-      } catch (_) {
-        events = []; // SQL des événements pas encore lancé : on n'empêche pas l'appli de démarrer
+      } catch (e) {
+        if (isMissingTable(e)) {
+          events = []; // SQL des événements pas encore lancé : on n'empêche pas l'appli de démarrer
+        } else {
+          note(e);
+        }
       }
 
       try {
         await _fetchMedia();
-      } catch (_) {
-        media = []; // SQL du suivi pas encore lancé
+      } catch (e) {
+        if (isMissingTable(e)) {
+          media = []; // SQL du suivi pas encore lancé
+        } else {
+          note(e);
+        }
       }
 
       error = null;
+      loadIssue = issue;
+      refreshing = false;
       loaded = true;
       notifyListeners();
       _subscribe();
       unawaited(_fetchImages());
     } catch (e) {
-      error = e.toString();
+      error = errorText(e);
+      loadIssue = error;
+      refreshing = false;
       loaded = true;
       notifyListeners();
     }
@@ -233,17 +276,22 @@ class AppStore extends ChangeNotifier {
         if (e.photoPath != null) e.photoPath!,
     }..removeWhere((p) => _images.containsKey(p) || _loadingImages.contains(p));
 
+    var failed = false;
     await Future.wait(paths.map((p) async {
       _loadingImages.add(p);
       try {
         _images[p] = await _db.storage.from('nous').download(p);
+        _failedImages.remove(p);
         notifyListeners();
       } catch (_) {
         // image introuvable ou réseau coupé: on réessaiera au prochain refresh
+        _failedImages.add(p);
+        failed = true;
       } finally {
         _loadingImages.remove(p);
       }
     }));
+    if (failed) notifyListeners();
   }
 
   void _subscribe() {
@@ -642,12 +690,18 @@ class AppStore extends ChangeNotifier {
     return items;
   }
 
-  /// Recharge les titres (à l'ouverture d'un onglet). Sans effet en cas d'erreur.
+  /// Recharge les titres (à l'ouverture d'un onglet). En cas d'erreur réseau ou serveur,
+  /// on garde les données affichées et le bandeau le signale.
   Future<void> reloadMedia() async {
     try {
       await _fetchMedia();
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      if (!isMissingTable(e)) {
+        loadIssue = errorText(e);
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> _reloadMedia() async {

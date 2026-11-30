@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../push.dart';
 import '../reactions.dart';
+import '../error_ui.dart';
 import '../store.dart';
 import '../utils.dart';
 import 'compose_screen.dart';
@@ -73,8 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await action();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(errorText(e))));
+        showError(context, e);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -212,7 +212,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _view(Story s) {
-    final img = store.image(s.imagePath);
     final isMine = s.authorId == store.me?.userId;
     return showDialog<void>(
       context: context,
@@ -220,11 +219,16 @@ class _HomeScreenState extends State<HomeScreen> {
         contentPadding: const EdgeInsets.all(12),
         content: ListenableBuilder(
           listenable: store,
-          builder: (context, _) => Column(
+          builder: (context, _) {
+            final img = store.image(s.imagePath);
+            return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (img != null)
                 Image.memory(img, gaplessPlayback: true)
+              else if (store.imageFailed(s.imagePath))
+                ImageUnavailable(
+                    big: true, onRetry: () => store.retryImage(s.imagePath))
               else
                 const Padding(
                   padding: EdgeInsets.all(24),
@@ -240,7 +244,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 12),
               _reactionSection(context, s, isMine),
             ],
-          ),
+          );
+          },
         ),
         actions: [
           if (isMine)
@@ -450,16 +455,18 @@ class _HomeScreenState extends State<HomeScreen> {
     return ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: store.image(s.imagePath) == null
-                  ? Container(
-                      color: Colors.grey.shade200,
-                      child: const Center(
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                    )
+                  ? (store.imageFailed(s.imagePath)
+                      ? ImageUnavailable(onRetry: () => store.retryImage(s.imagePath))
+                      : Container(
+                          color: Colors.grey.shade200,
+                          child: const Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        ))
                   : Image.memory(store.image(s.imagePath)!,
                       fit: BoxFit.cover, gaplessPlayback: true),
     );
