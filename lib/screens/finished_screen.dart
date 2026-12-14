@@ -235,6 +235,35 @@ class _FinishedScreenState extends State<FinishedScreen> {
     }
   }
 
+  /// Aperçu rapide : seulement les deux commentaires, pas toute la fiche.
+  Future<void> _showComments(BuildContext context, MediaItem m) async {
+    final mine = store.myComment(m.id);
+    final hers = store.partnerComment(m.id);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(m.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Moi', style: Theme.of(ctx).textTheme.labelLarge),
+            const SizedBox(height: 2),
+            Text(mine ?? 'Pas de commentaire'),
+            const SizedBox(height: 16),
+            Text(_partnerName, style: Theme.of(ctx).textTheme.labelLarge),
+            const SizedBox(height: 2),
+            Text(hers ?? 'Pas de commentaire'),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Fermer')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _open(BuildContext context, MediaItem m) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -255,7 +284,9 @@ class _FinishedScreenState extends State<FinishedScreen> {
                 const SizedBox(height: 16),
                 const Text('Moi'),
                 const SizedBox(height: 4),
-                if (store.myFinish(cur) == null)
+                if (store.myFinish(cur) == null && cur.status == 'current')
+                  Text(store.statusLabel(cur))
+                else if (store.myFinish(cur) == null)
                   FilledButton.tonalIcon(
                     icon: const Icon(Icons.event),
                     label: const Text('J\'ai aussi fini : choisir ma date'),
@@ -310,6 +341,7 @@ class _FinishedScreenState extends State<FinishedScreen> {
                     ),
                 ],
                 const SizedBox(height: 8),
+                if (cur.status == 'done')
                 TextButton.icon(
                   icon: const Icon(Icons.undo),
                   label: const Text('Remettre en cours'),
@@ -338,7 +370,13 @@ class _FinishedScreenState extends State<FinishedScreen> {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final done = store.media.where((m) => m.status == 'done').toList();
+        // Fini pour au moins un des deux (un titre repris en cours par l'un reste chez l'autre).
+        final done = store.media
+            .where((m) =>
+                m.status == 'done' ||
+                (m.status == 'current' &&
+                    (store.myFinish(m) != null || store.partnerFinish(m) != null)))
+            .toList();
         if (done.isEmpty) {
           return const Center(child: Text('Rien de fini pour l\'instant.'));
         }
@@ -387,10 +425,14 @@ class _FinishedScreenState extends State<FinishedScreen> {
                                 ),
                                 if (store.myComment(m.id) != null ||
                                     store.partnerComment(m.id) != null)
-                                  const Padding(
-                                    padding: EdgeInsets.only(left: 8),
-                                    child: Icon(Icons.sticky_note_2_outlined,
-                                        size: 20),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(20),
+                                    onTap: () => _showComments(context, m),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(8),
+                                      child: Icon(Icons.sticky_note_2_outlined,
+                                          size: 20),
+                                    ),
                                   ),
                               ]),
                               const SizedBox(height: 2),

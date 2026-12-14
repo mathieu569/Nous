@@ -621,7 +621,7 @@ class AppStore extends ChangeNotifier {
       (m.ownerId == null ||
           m.ownerId == uid ||
           m.finishedBy == uid ||
-          (m.status == 'done' && finishDates[m.id]?[uid] != null));
+          finishDates[m.id]?[uid] != null);
 
   /// Envie encore ouverte pour cette personne : souhaitée et pas encore consommée par elle.
   bool openWishOf(MediaItem m, String? uid) =>
@@ -661,9 +661,10 @@ class AppStore extends ChangeNotifier {
   /// Date de fin d'une personne : la sienne si elle en a une, sinon celle du titre
   /// pour un titre fini ensemble ou par elle. Null si elle n'a pas fini ce titre.
   DateTime? finishedOn(MediaItem m, String? uid) {
-    if (m.status != 'done' || uid == null) return null;
+    if (uid == null) return null;
     final own = finishDates[m.id]?[uid];
     if (own != null) return own;
+    if (m.status != 'done') return null;
     return (m.ownerId == null || m.finishedBy == uid) ? m.finishedAt : null;
   }
 
@@ -799,13 +800,30 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> backToWish(MediaItem m) async {
-    await _db.from('media').update({
-      'status': 'wish',
-      'owner_id': null,
-      'finished_by': null,
-      'finished_at': null,
-    }).eq('id', m.id);
-    await _clearDates(m.id);
+    final her = partner?.userId;
+    final herDate = finishedOn(m, her);
+    if (her != null && herDate != null) {
+      // L'autre l'a fini : le titre lui reste en Finis, moi je le remets en envie.
+      await _db.from('media').update({
+        'status': 'done',
+        'owner_id': her,
+        'finished_by': her,
+        'finished_at': herDate.toUtc().toIso8601String(),
+      }).eq('id', m.id);
+      await _db
+          .from('media_ratings')
+          .update({'finished_at': null})
+          .eq('media_id', m.id)
+          .eq('user_id', userId);
+    } else {
+      await _db.from('media').update({
+        'status': 'wish',
+        'owner_id': null,
+        'finished_by': null,
+        'finished_at': null,
+      }).eq('id', m.id);
+      await _clearDates(m.id);
+    }
     await _db
         .from('media_wishes')
         .upsert({'media_id': m.id, 'user_id': userId}, ignoreDuplicates: true);
@@ -830,7 +848,6 @@ class AppStore extends ChangeNotifier {
       'finished_by': userId,
       'finished_at': now,
     }).eq('id', m.id);
-    await _clearDates(m.id);
     await _db.from('media_ratings').upsert({
       'media_id': m.id,
       'user_id': userId,
@@ -840,20 +857,18 @@ class AppStore extends ChangeNotifier {
     await _reloadMedia();
   }
 
-  /// Remet un titre fini en cours (si le créneau est libre). Les notes sont gardées.
+  /// Remet un titre fini en cours pour moi (si mon créneau est libre).
+  /// L'autre garde sa date de fin et le titre reste dans ses Finis. Mes notes sont gardées.
   Future<void> reopen(MediaItem m) async {
-    if (current(m.kind, m.ownerId) != null) {
-      throw '${m.kind.label} déjà en cours.';
+    if (m.status != 'done') throw 'Ce titre est déjà en cours.';
+    if (current(m.kind, userId) != null) {
+      throw '${m.kind.label} déjà en cours chez toi. Termine-le ou remets-le en envie.';
     }
     try {
-      await _db.from('media').update({
-        'status': 'current',
-        'finished_by': null,
-        'finished_at': null,
-      }).eq('id', m.id);
-      await _clearDates(m.id);
-    } on PostgrestException {
-      throw '${m.kind.label} déjà en cours.';
+      await _db.rpc('reopen_media', params: {'p_media': m.id});
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') throw '${m.kind.label} déjà en cours chez toi.';
+      rethrow;
     }
     await _reloadMedia();
   }

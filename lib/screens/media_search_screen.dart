@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../media.dart';
@@ -21,16 +23,35 @@ class _MediaSearchScreenState extends State<MediaSearchScreen> {
   bool _busy = false;
   bool _searched = false;
   String? _error;
+  Timer? _typing;
+  String _lastKey = '';
 
   @override
   void dispose() {
+    _typing?.cancel();
     _q.dispose();
     super.dispose();
   }
 
-  Future<void> _search() async {
-    if (_q.text.trim().isEmpty) return;
-    FocusScope.of(context).unfocus();
+  /// Filet de sécurité : si la touche du clavier ne lance rien (iPhone), la recherche
+  /// part toute seule 1 s après la dernière lettre.
+  void _onTyped(String text) {
+    _typing?.cancel();
+    if (text.trim().length < 3) return;
+    _typing = Timer(const Duration(milliseconds: 1000), () {
+      if (mounted) _search(auto: true);
+    });
+  }
+
+  Future<void> _search({bool auto = false}) async {
+    final q = _q.text.trim();
+    if (q.isEmpty) return;
+    _typing?.cancel();
+    if (_busy) return;
+    final key = '${_kind.name}|$q';
+    if (auto && key == _lastKey) return;
+    _lastKey = key;
+    if (!auto) FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
@@ -126,6 +147,7 @@ class _MediaSearchScreenState extends State<MediaSearchScreen> {
               controller: _q,
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _search(),
+              onChanged: _onTyped,
               decoration: InputDecoration(
                 labelText: 'Titre',
                 border: const OutlineInputBorder(),
